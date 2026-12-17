@@ -1,4 +1,5 @@
 import argparse
+import bisect
 import json
 import os
 import sys
@@ -14,6 +15,9 @@ from urllib.request import Request, urlopen
 
 import yara
 
+import identifiers
+import report as reporting
+
 RULE_URL: str = (
     "https://raw.githubusercontent.com/joocer/fides/main/rules/" "Leaked%20Secrets%20(SECRETS).yar"
 )
@@ -24,6 +28,10 @@ RULE_URL: str = (
 BUNDLED_RULES: str = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "rules", "Leaked Secrets (SECRETS).yar"
 )
+
+# Files larger than this are skipped: a secret is rarely in a 10 MB file, and
+# a minified bundle or data dump that size is slow to scan and noisy.
+MAX_FILE_SIZE = 10 * 1024 * 1024
 
 # Directories never descended into. Matched against each directory name.
 SKIP_DIRECTORIES = {
@@ -56,7 +64,7 @@ WARN_IMPORTANCES = {"low", "medium", "info"}
 # example key, an emulator's fixed key. Other rules still run against the
 # line; their findings are suppressed and the suppression is reported, so an
 # allowlisted credential is visibly accounted for rather than silently
-# missing. See SECRETS00 in the ruleset.
+# missing. See KNOWN_PUBLIC in the ruleset.
 IGNORE_IMPORTANCE = "ignored"
 
 
@@ -253,6 +261,10 @@ def scan_line(
     indent = len(raw_line) - len(raw_line.lstrip())
     seen = set()
 
+    def column_of(offset: int) -> int:
+        # YARA's offsets count UTF-8 bytes; editors and GitHub count characters
+        return indent + len(data[:offset].decode("utf-8", errors="replace")) + 1
+
     data = stripped.encode("utf-8")
     matches = rules.match(data=data)
     if not matches:
@@ -260,10 +272,12 @@ def scan_line(
 
     # One context for the whole line, with every match any rule made on it
     # masked. Offsets are into the UTF-8 bytes YARA scanned.
+    # A rule with `mask = "line"` matches a marker in front of the secret,
+    # such as a private key's BEGIN line, so everything after it is masked.
     context = redact_line(
         data,
         [
-            (offset, offset + len(value))
+            (offset, len(data) if match.meta.get("mask") == "line" else offset + len(value))
             for match in matches
             for _, offset, value in iter_string_matches(match)
         ],
@@ -273,6 +287,8 @@ def scan_line(
         meta = match.meta
         description = meta.get("description", match.rule)
         importance = str(meta.get("importance", "high")).lower()
+        provider = meta.get("provider", "generic")
+        kind = meta.get("kind", "secret")
         reported = 0
 
         for identifier, offset, raw_value in iter_string_matches(match):
@@ -287,19 +303,21 @@ def scan_line(
                 {
                     "file": file_name,
                     "line": line_number,
-                    "column": indent + offset + 1,
+                    "column": column_of(offset),
                     # The surrounding code with every match on the line
                     # masked, so verbose output shows what the line is doing
                     # without copying any credential into the log.
                     "context": context,
                     "rule": match.rule,
-                    "tags": list(match.tags),
+                    "provider": provider,
+                    "kind": kind,
                     "pattern": identifier,
                     "description": description,
                     "importance": importance,
                     "match": redacted,
                     "match_length": len(value),
                     "severity": severity_of(importance),
+                    "identifiers": [],
                     "ignored_by": "",
                 }
             )
@@ -314,13 +332,15 @@ def scan_line(
                     "column": indent + 1,
                     "context": "",
                     "rule": match.rule,
-                    "tags": list(match.tags),
+                    "provider": provider,
+                    "kind": kind,
                     "pattern": "-",
                     "description": description,
                     "importance": importance,
                     "match": "",
                     "match_length": 0,
                     "severity": severity_of(importance),
+                    "identifiers": [],
                     "ignored_by": "",
                 }
             )
@@ -350,6 +370,65 @@ def apply_allowlist(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return suppressed
 
 
+def scan_file(rules: yara.Rules, file_name: str, data: bytes) -> List[Dict[str, Any]]:
+    """
+    Match a whole file, then describe each line that had a hit.
+
+    One YARA pass over the file finds which lines are worth a closer look;
+    each of those is then matched on its own by scan_line, which decides
+    what is reported. Rule conditions are written so the file-level pass
+    can only see more than the line-level one, never less (see the
+    ruleset's header), so nothing is lost by skipping the other lines.
+
+    Each finding then gets the identifiers that say whose credential it is,
+    read from the match, the document it sits in and the lines around it.
+    """
+    matches = rules.match(data=data)
+    if not matches:
+        return []
+
+    # Byte offset at which each line starts, to place YARA's byte offsets.
+    starts = [0]
+    position = data.find(b"\n")
+    while position != -1:
+        starts.append(position + 1)
+        position = data.find(b"\n", position + 1)
+    ends = starts[1:] + [len(data) + 1]
+
+    # Every line a match touches: a pattern may take in the newline before
+    # its line, as $hetzner_tf_token does to find the start of a line.
+    candidates = sorted(
+        {
+            line
+            for match in matches
+            for _, offset, value in iter_string_matches(match)
+            for line in range(
+                bisect.bisect_right(starts, offset) - 1,
+                bisect.bisect_right(starts, offset + max(len(value), 1) - 1),
+            )
+        }
+    )
+    if not candidates:
+        return []
+
+    lines = [
+        data[start : end - 1].decode("utf-8", errors="replace").rstrip("\r")
+        for start, end in zip(starts, ends)
+    ]
+
+    findings: List[Dict[str, Any]] = []
+    for index in candidates:
+        line = lines[index]
+        for finding in scan_line(rules, file_name, index + 1, line):
+            start = finding["column"] - 1
+            value = line[start : start + finding["match_length"]]
+            finding["identifiers"] = identifiers.extract(
+                finding["pattern"], value, lines, index, start
+            )
+            findings.append(finding)
+    return findings
+
+
 def format_finding(finding: Dict[str, Any], verbose: bool, use_color: bool) -> str:
     """
     Render one finding as a headline plus an indented explanation of what
@@ -373,7 +452,7 @@ def format_finding(finding: Dict[str, Any], verbose: bool, use_color: bool) -> s
 
     detail = (
         f"rule {finding['rule']}"
-        + (f" [{', '.join(finding['tags'])}]" if finding["tags"] else "")
+        + f" | {finding['provider']} {finding['kind']}"
         + f" | pattern {finding['pattern']}"
         + f" | importance {finding['importance']}"
     )
@@ -390,6 +469,15 @@ def format_finding(finding: Dict[str, Any], verbose: bool, use_color: bool) -> s
 
     if verbose and finding["context"] and finding["context"] != finding["match"]:
         lines.append(f"     {dim}context {finding['context']}{reset}")
+
+    # Identifiers are not secrets, but they are only listed when asked for:
+    # the JSON report carries them for anything that matches on them.
+    if verbose:
+        for identifier in finding.get("identifiers", []):
+            lines.append(
+                f"     {dim}identifies {identifier['type']} {identifier['value']}"
+                f" ({identifier['source']}){reset}"
+            )
 
     return "\n".join(lines)
 
@@ -497,7 +585,12 @@ Examples:
 
     parser.add_argument("--no-color", action="store_true", help="Disable colored output")
 
-    parser.add_argument("--json", help="Write findings to this file as JSON")
+    parser.add_argument("--json", help="Write the scan report to this file as JSON")
+
+    parser.add_argument(
+        "--records",
+        help="Write the report as table rows (JSON Lines, columns in record-schema.json)",
+    )
 
     parser.add_argument(
         "--no-annotations",
@@ -508,10 +601,10 @@ Examples:
     return parser.parse_args()
 
 
-def load_rules(args: argparse.Namespace) -> yara.Rules:
+def read_rules_source(args: argparse.Namespace) -> Tuple[str, str]:
     """
-    Compile the rules: from --rules-file if given, else from --rules-url if
-    given, else the ruleset shipped beside this script.
+    Return the rules' source and where it came from: --rules-file if given,
+    else --rules-url if given, else the ruleset shipped beside this script.
 
     A rules file that was named but cannot be found is an error. Falling back
     to another ruleset would scan with rules nobody asked for.
@@ -521,44 +614,45 @@ def load_rules(args: argparse.Namespace) -> yara.Rules:
         sys.exit(1)
 
     if args.rules_url:
-        return _download_rules(args)
+        source = download_file(args.rules_url, args.timeout)
+        if source is None:
+            print(f"Failed to download rule file from: {args.rules_url}")
+            sys.exit(1)
+        return source, args.rules_url
 
     rules_file = args.rules_file or BUNDLED_RULES
     if not os.path.isfile(rules_file):
         print(f"Rules file not found: {rules_file}")
         sys.exit(1)
     try:
-        rules = yara.compile(rules_file)
-    except yara.Error as e:
-        print(f"Error loading rules file {rules_file}: {e}")
-        sys.exit(1)
-    if args.verbose:
-        print(f"Loaded rules from: {rules_file}")
-    return rules
-
-
-def _download_rules(args: argparse.Namespace) -> yara.Rules:
-    """Download and compile the rules at --rules-url."""
-    rule_content = download_file(args.rules_url, args.timeout)
-    if rule_content is None:
-        print(f"Failed to download rule file from: {args.rules_url}")
+        with open(rules_file, encoding="utf-8") as handle:
+            return handle.read(), rules_file
+    except OSError as e:
+        print(f"Error reading rules file {rules_file}: {e}")
         sys.exit(1)
 
+
+def compile_rules(source: str, origin: str) -> yara.Rules:
     try:
-        rules = yara.compile(source=rule_content)
+        return yara.compile(source=source)
     except yara.Error as e:
-        print(f"Error compiling YARA rules: {e}")
+        print(f"Error compiling YARA rules from {origin}: {e}")
         sys.exit(1)
-    if args.verbose:
-        print(f"Downloaded rules from: {args.rules_url}")
-    return rules
+
+
+def load_rules(args: argparse.Namespace) -> yara.Rules:
+    """Read and compile the rules (see read_rules_source)."""
+    return compile_rules(*read_rules_source(args))
 
 
 def main():
     """Main execution function"""
     args = parse_arguments()
 
-    rules = load_rules(args)
+    rules_source, rules_origin = read_rules_source(args)
+    rules = compile_rules(rules_source, rules_origin)
+    if args.verbose:
+        print(f"Rules from: {rules_origin}")
 
     scan_path = os.path.abspath(args.path)
     if not os.path.exists(scan_path):
@@ -583,46 +677,52 @@ def main():
             files_skipped += 1
             continue
 
-        files_scanned += 1
-
         try:
-            with open(full_path, "r", encoding="utf-8", errors="ignore") as contents:
-                for line_counter, line in enumerate(contents, start=1):
-                    for finding in scan_line(rules, file_name, line_counter, line):
-                        findings.append(finding)
-                        # Warnings and allowlisted findings are counted in
-                        # the summary but only listed when asked for - they
-                        # are numerous and would drown the failures.
-                        if finding["severity"] != "error" and not args.verbose:
-                            continue
-                        print(format_finding(finding, args.verbose, use_color))
-                        # An allowlisted finding is not something to draw a
-                        # reviewer's eye to in the diff.
-                        if annotate and finding["severity"] != "ignored":
-                            emit_github_annotation(finding)
-        except (UnicodeDecodeError, PermissionError, OSError) as e:
+            if os.path.getsize(full_path) > MAX_FILE_SIZE:
+                files_skipped += 1
+                if args.verbose:
+                    print(f"Skipping {file_name}: larger than {MAX_FILE_SIZE} bytes")
+                continue
+            with open(full_path, "rb") as contents:
+                data = contents.read()
+        except OSError as e:
             files_skipped += 1
             if args.verbose:
                 print(f"Warning: Could not read file {file_name}: {e}")
             continue
 
+        files_scanned += 1
+        for finding in scan_file(rules, file_name, data):
+            findings.append(finding)
+            # Warnings and allowlisted findings are counted in the summary but
+            # only listed when asked for - they are numerous and would drown
+            # the failures.
+            if finding["severity"] != "error" and not args.verbose:
+                continue
+            print(format_finding(finding, args.verbose, use_color))
+            # An allowlisted finding is not something to draw a reviewer's eye
+            # to in the diff.
+            if annotate and finding["severity"] != "ignored":
+                emit_github_annotation(finding)
+
     write_summary(findings, files_scanned, files_skipped, use_color)
 
-    if args.json:
-        try:
-            with open(args.json, "w", encoding="utf-8") as report:
-                json.dump(
-                    {
-                        "path": scan_path,
-                        "files_scanned": files_scanned,
-                        "files_skipped": files_skipped,
-                        "findings": findings,
-                    },
-                    report,
-                    indent=2,
-                )
-        except OSError as e:
-            print(f"Error writing JSON report to {args.json}: {e}")
+    if args.json or args.records:
+        metadata = reporting.scan_metadata(scan_path, reporting.ruleset_fingerprint(rules_source))
+        scan_report = reporting.build_report(metadata, findings, files_scanned, files_skipped)
+        if args.json:
+            try:
+                with open(args.json, "w", encoding="utf-8") as handle:
+                    json.dump(scan_report, handle, indent=2)
+            except OSError as e:
+                print(f"Error writing JSON report to {args.json}: {e}")
+        if args.records:
+            try:
+                with open(args.records, "w", encoding="utf-8") as handle:
+                    for row in reporting.to_records(scan_report):
+                        handle.write(json.dumps(row) + "\n")
+            except OSError as e:
+                print(f"Error writing records to {args.records}: {e}")
 
     failures = [f for f in findings if f["severity"] == "error"]
     if failures:

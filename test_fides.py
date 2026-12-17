@@ -109,7 +109,7 @@ class TestAllowlistReporting(unittest.TestCase):
     def test_real_credential_fails(self):
         findings = self.scan(f'KEY = "{FAKE_AWS_KEY}"')
         self.assertEqual(["error"], [f["severity"] for f in findings])
-        self.assertEqual("SECRETS04", findings[0]["rule"])
+        self.assertEqual("AWS_KEY_ID", findings[0]["rule"])
 
     def test_known_public_credential_is_ignored_not_dropped(self):
         findings = self.scan('ACCESS_KEY = "AKIAIOSFODNN7EXAMPLE"')
@@ -117,10 +117,10 @@ class TestAllowlistReporting(unittest.TestCase):
         finding = findings[0]
         self.assertEqual("ignored", finding["severity"])
         # the detection that was excused, not the allowlist entry itself
-        self.assertEqual("SECRETS04", finding["rule"])
+        self.assertEqual("AWS_KEY_ID", finding["rule"])
         self.assertEqual("$aws_access_key", finding["pattern"])
         # and it names what excused it
-        self.assertIn("SECRETS00", finding["ignored_by"])
+        self.assertIn("KNOWN_PUBLIC", finding["ignored_by"])
         self.assertIn("$known_public_aws_example_id", finding["ignored_by"])
 
     def test_azurite_key_is_ignored(self):
@@ -137,8 +137,8 @@ class TestAllowlistReporting(unittest.TestCase):
         # An allowlist entry with no detection beside it has nothing to
         # excuse, so there is nothing worth saying. Every published example
         # value is random enough to trip the entropy rule, so no real line
-        # is matched by SECRETS00 alone: test the rule directly.
-        allowlist_only = [{"rule": "SECRETS00", "pattern": "$x", "severity": "ignored"}]
+        # is matched by KNOWN_PUBLIC alone: test the rule directly.
+        allowlist_only = [{"rule": "KNOWN_PUBLIC", "pattern": "$x", "severity": "ignored"}]
         self.assertEqual([], apply_allowlist(allowlist_only))
 
     def test_example_secret_is_only_ever_ignored(self):
@@ -171,7 +171,7 @@ class TestPrefixlessCloudTokens(unittest.TestCase):
     def test_hcloud_token_in_env_file_is_found(self):
         findings = self.errors(f"HCLOUD_TOKEN={FAKE_HCLOUD_TOKEN}")
         self.assertTrue(findings, "an HCLOUD_TOKEN assignment must be a finding")
-        self.assertEqual("SECRETS04", findings[0]["rule"])
+        self.assertEqual("HETZNER_SECRET", findings[0]["rule"])
         self.assertEqual("$hetzner_token", findings[0]["pattern"])
 
     def test_hetzner_spellings(self):
@@ -219,7 +219,7 @@ class TestPrefixlessCloudTokens(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 findings = self.errors(line)
                 self.assertTrue(findings)
-                self.assertEqual("SECRETS04", findings[0]["rule"])
+                self.assertTrue(all(f["provider"] != "generic" for f in findings))
                 self.assertIn(pattern, [f["pattern"] for f in findings])
 
     def test_token_is_not_echoed_into_the_finding(self):
@@ -329,7 +329,7 @@ class TestAnnotations(unittest.TestCase):
             "line": 3,
             "column": 7,
             "description": "Cloud Provider Credential",
-            "rule": "SECRETS04",
+            "rule": "AWS_KEY_ID",
             "pattern": "$aws_access_key",
             "match": "AKIA************MNOP",
             "match_length": 20,

@@ -31,7 +31,7 @@ RULES_FILE = os.path.join(
 
 # The entropy rule is advisory (reported as WARN, not FAIL) and fires on
 # plenty of innocuous strings, so it is excluded from negative assertions.
-ADVISORY_RULES = {"SECRETS01"}
+ADVISORY_RULES = {"HIGH_ENTROPY_STRING"}
 
 
 def _fill(alphabet: str, length: int) -> str:
@@ -46,9 +46,9 @@ B64 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/"
 
 # pattern identifier -> a line that must trigger it
 POSITIVE_SAMPLES = {
-    # --- SECRETS01 : entropy (advisory) ---------------------------------
+    # --- HIGH_ENTROPY_STRING (advisory) --------------------------------
     "token": 'SESSION_SECRET = "' + _fill(ALNUM, 40) + '"',
-    # --- SECRETS00 : allowlist ------------------------------------------
+    # --- KNOWN_PUBLIC : allowlist ---------------------------------------
     # These are real, published, and owned by nobody. They are here so a
     # typo in an allowlist entry fails the build instead of quietly
     # un-excusing a credential every downstream repo expects to be excused.
@@ -56,20 +56,20 @@ POSITIVE_SAMPLES = {
     "OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==",
     "known_public_aws_example_id": 'ACCESS_KEY = "AKIAIOSFODNN7EXAMPLE"',
     "known_public_aws_example_secret": 'SECRET_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"',
-    # --- SECRETS02 : legacy formats -------------------------------------
+    # --- legacy and generic formats ------------------------------------
     "slack_token": "SLACK = 'xoxb-123456789012-123456789012-123456789012-" + _fill("abcdefghijklmnopqrstuvwxyz0123456789", 32) + "'",
     "slack_webhook": "https://hooks.slack.com/services/T00000000/B00000000/" + _fill(ALNUM, 24),
     "facebook_oauth": 'facebook_app_secret = "' + _fill(HEX, 32) + '"',
     "twitter_oauth": 'twitter_consumer_key = "' + _fill(ALNUM, 40) + '"',
     "github_context": 'github_oauth_token = "' + _fill(ALNUM, 38) + '"',
     "heroku_API_key": 'heroku_api_key = "0123ABCD-4567-89AB-CDEF-0123456789AB"',
-    "oath_token": "token = ya29." + _fill(ALNUM, 40),
+    "gcp_oauth_access_token": "token = ya29." + _fill(ALNUM, 40),
     "jwt_token": (
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
         "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0."
         "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
     ),
-    # --- SECRETS03 : key file markers -----------------------------------
+    # --- PRIVATE_KEY : key file markers --------------------------------
     "RSA_private_key": "-----BEGIN RSA PRIVATE KEY-----",
     "OPENSSH_private_key": "-----BEGIN OPENSSH PRIVATE KEY-----",
     "DSA_private_key": "-----BEGIN DSA PRIVATE KEY-----",
@@ -80,8 +80,8 @@ POSITIVE_SAMPLES = {
     "SSH2_private_key": "-----BEGIN SSH2 ENCRYPTED PRIVATE KEY-----",
     "PuTTY_private_key": "PuTTY-User-Key-File-2: ssh-rsa",
     "age_secret_key": "AGE-SECRET-KEY-1" + _fill(UPPER, 58),
-    # --- SECRETS04 : cloud providers ------------------------------------
-    # Deliberately not AWS's documented example pair - SECRETS00 allowlists
+    # --- cloud providers -----------------------------------------------
+    # Deliberately not AWS's documented example pair - KNOWN_PUBLIC allowlists
     # that pair by name, so using it here would test the allowlist, not the
     # pattern. Built from _fill rather than written out: a literal that looks
     # like a live AWS key trips GitHub's push protection on the way in.
@@ -106,10 +106,9 @@ POSITIVE_SAMPLES = {
     "cloudflare_origin_ca_key": "v1.0-" + _fill(HEX, 24) + "-" + _fill(ALNUM, 120),
     "flyio_token": "FLY_API_TOKEN=FlyV1 fm2_" + _fill(ALNUM, 60),
     "flyio_legacy_token": "FLY_ACCESS_TOKEN=fo1_" + _fill(ALNUM, 43),
-    # --- SECRETS05 : SCM and package registries -------------------------
+    # --- SCM and package registries ------------------------------------
     "github_token": "ghp_" + _fill(ALNUM, 36),
     "github_fine_grained_pat": "github_pat_" + _fill(ALNUM, 22) + "_" + _fill(ALNUM, 59),
-    "github_app_jwt": "ghs_" + _fill(ALNUM, 36),
     "gitlab_pat": "glpat-" + _fill(ALNUM, 20),
     "gitlab_other_token": "gldt-" + _fill(ALNUM, 20),
     "npm_token": "//registry.npmjs.org/:_authToken=npm_" + _fill(ALNUM, 36),
@@ -119,7 +118,7 @@ POSITIVE_SAMPLES = {
     "docker_hub_pat": "dckr_pat_" + _fill(ALNUM, 27),
     "terraform_cloud_token": _fill(ALNUM, 14) + ".atlasv1." + _fill(ALNUM, 65),
     "vault_service_token": "VAULT_TOKEN=hvs." + _fill(ALNUM, 30),
-    # --- SECRETS06 : AI providers ---------------------------------------
+    # --- AI providers --------------------------------------------------
     "anthropic_key": "ANTHROPIC_API_KEY=sk-ant-api03-" + _fill(ALNUM, 95),
     "openai_project_key": "OPENAI_API_KEY=sk-proj-" + _fill(ALNUM, 50),
     "openai_legacy_key": "OPENAI_API_KEY=sk-" + _fill(ALNUM, 48),
@@ -127,14 +126,14 @@ POSITIVE_SAMPLES = {
     "replicate_token": "REPLICATE_API_TOKEN=r8_" + _fill(ALNUM, 37),
     "groq_key": "GROQ_API_KEY=gsk_" + _fill(ALNUM, 52),
     "perplexity_key": "PERPLEXITY_API_KEY=pplx-" + _fill(ALNUM, 40),
-    # --- SECRETS07 : payment --------------------------------------------
+    # --- payment -------------------------------------------------------
     "stripe_secret_key": "STRIPE_SECRET=sk_live_" + _fill(ALNUM, 30),
     "stripe_webhook_secret": "STRIPE_WEBHOOK_SECRET=whsec_" + _fill(ALNUM, 32),
     "square_access_token": "sq0atp-" + _fill(ALNUM, 22),
     "square_oauth_secret": "sq0csp-" + _fill(ALNUM, 43),
     "braintree_access_token": "access_token$production$" + _fill("abcdefghijklmnopqrstuvwxyz0123456789", 16) + "$" + _fill(HEX, 32),
     "shopify_access_token": "shpat_" + _fill(HEX, 32),
-    # --- SECRETS08 : SaaS -----------------------------------------------
+    # --- SaaS ----------------------------------------------------------
     "sendgrid_key": "SG." + _fill(ALNUM, 22) + "." + _fill(ALNUM, 43),
     "twilio_api_key": "TWILIO_API_KEY=SK" + _fill(HEX, 32),
     "mailgun_key": "MAILGUN_API_KEY=key-" + _fill(HEX, 32),
@@ -150,7 +149,7 @@ POSITIVE_SAMPLES = {
     "sentry_dsn": "SENTRY_DSN=https://" + _fill(HEX, 32) + "@o123.ingest.sentry.io/1234567",
     "datadog_key": 'DATADOG_API_KEY = "' + _fill(HEX, 32) + '"',
     "cloudflare_key": 'cloudflare_api_token = "' + _fill(ALNUM, 40) + '"',
-    # --- SECRETS09 : connection strings ---------------------------------
+    # --- CONNECTION_STRING ---------------------------------------------
     "password_in_uri": "DATABASE_URL=postgresql://opteryx:Kj8mNp2qRvXwTz@db.internal.net:5432/prod",
     "odbc_password": "Server=db;Database=prod;Uid=svc_app;Pwd=Kj8mNp2qRvXwTz;",
     "mongodb_uri": "mongodb+srv://appuser:Kj8mNp2qRvXwTz@cluster0.mongodb.net/test",
@@ -203,7 +202,7 @@ NEGATIVE_SAMPLES = [
     'api_key = "REDACTED"',
     "Set your token with: export GITHUB_TOKEN=ghp_xxx",
     # --- connection-string placeholders -------------------------------
-    # Every line below was flagged by an earlier revision of SECRETS09
+    # Every line below was flagged by an earlier revision of CONNECTION_STRING
     # during a scan of the mabel-dev repositories. They are all docs.
     "opteryx://<client_id>:<client_secret>@opteryx.app:443/default?ssl=true",
     "opteryx://YOUR_CLIENT_ID:YOUR_CLIENT_SECRET@opteryx.app:443/default?ssl=true",
@@ -232,7 +231,7 @@ NEGATIVE_SAMPLES = [
     """_stub_kms(monkeypatch, lambda ciphertext, kms_key: b'{"type": "service_account"}')""",
     # NOTE: published-but-credential-shaped constants (Azurite's emulator
     # key, AWS's documented example pair) are deliberately NOT here. They
-    # *do* match at the rule level, by design - SECRETS00 marks them and the
+    # *do* match at the rule level, by design - KNOWN_PUBLIC marks them and the
     # scanner reports the suppression. See test_fides.py for those cases.
 ]
 
@@ -295,7 +294,7 @@ class TestPositiveMatches(unittest.TestCase):
 
 class TestEntropyRule(unittest.TestCase):
     """
-    SECRETS01 once asked for more than 6 bits per character from at most 64
+    HIGH_ENTROPY_STRING once asked for more than 6 bits per character from at most 64
     characters, which no string can have, so it never fired. Prove it fires
     on random tokens and stays quiet on the long strings code is full of.
     """
@@ -305,7 +304,7 @@ class TestEntropyRule(unittest.TestCase):
         cls.rules = compile_rules()
 
     def _fires(self, line: str) -> bool:
-        return any(m.rule == "SECRETS01" for m in self.rules.match(data=line))
+        return any(m.rule == "HIGH_ENTROPY_STRING" for m in self.rules.match(data=line))
 
     def test_fires_on_random_tokens(self):
         for line in [
@@ -332,11 +331,37 @@ class TestEntropyRule(unittest.TestCase):
         offsets = [
             i.offset
             for m in self.rules.match(data=line)
-            if m.rule == "SECRETS01"
+            if m.rule == "HIGH_ENTROPY_STRING"
             for s in m.strings
             for i in s.instances
         ]
         self.assertEqual([5], offsets)
+
+
+class TestRuleMetadata(unittest.TestCase):
+    """
+    One rule per provider and kind: every rule must say which, since the
+    scanner copies both onto each finding and Optyk matches on them.
+    """
+
+    def test_every_rule_names_its_provider_and_kind(self):
+        problems = []
+        for rule in compile_rules():
+            meta = rule.meta
+            for field in ("description", "provider", "kind", "importance"):
+                if not meta.get(field):
+                    problems.append(f"{rule.identifier}: no {field}")
+            if meta.get("kind") not in ("secret", "identifier"):
+                problems.append(f"{rule.identifier}: kind {meta.get('kind')!r}")
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", str(meta.get("provider", ""))):
+                problems.append(f"{rule.identifier}: provider {meta.get('provider')!r}")
+        self.assertEqual([], problems)
+
+    def test_identifier_rules_are_named_for_it(self):
+        for rule in compile_rules():
+            with self.subTest(rule=rule.identifier):
+                is_id = rule.meta.get("kind") == "identifier"
+                self.assertEqual(is_id, rule.identifier.endswith("_KEY_ID"))
 
 
 class TestNegativeMatches(unittest.TestCase):
