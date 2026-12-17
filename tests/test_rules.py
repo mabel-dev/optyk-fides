@@ -217,6 +217,9 @@ NEGATIVE_SAMPLES = [
     # From the opteryx-sqlalchemy README and dialect docstring
     "- **Opteryx Cloud (with token)**: `opteryx://myusername:mytoken@opteryx.app:443/default?ssl=true`",
     "opteryx://user:mytoken@jobs.opteryx.app:443/default?ssl=true",
+    # client id and a dictionary word, as in opteryx-sqlalchemy's docs and tests
+    "# `opteryx://id:secret@opteryx.app:443/` works without `?ssl=true`.",
+    'make_url("opteryx://client_id:secret@opteryx.app:443/")',
     'url = make_url("opteryx://user:token123@opteryx.app:443/mydb?ssl=true&timeout=60")',
     # --- ordinary code that merely mentions a password ------------------
     # From third_party/curl in opteryx-core: an assignment is not a

@@ -228,8 +228,8 @@ rule CONNECTION_STRING
         // "your_secret", "YOUR_CLIENT_ID", "mytoken", "myusername"
         $placeholder_your = /\b(your|my)[_\-]?(client[_\-]?|api[_\-]?|access[_\-]?)?(secret|password|passwd|token|key|id|user(name)?)\b/ nocase
         $placeholder_generic = /\b(changeme|change[_\-]me|redacted|placeholder|insert[_\-]?your|s3cr3t|hunter2|xxxx|\.\.\.)/ nocase
-        // "user:password", "admin:secret", "user:token123"
-        $placeholder_example = /\b(user(name)?|login|admin|example|sample|dummy|test|foo|bar):(pass(word|wd)?|secret|token|key|cred(ential)?s?)[0-9]{0,4}\b/ nocase
+        // "user:password", "admin:secret", "user:token123", "id:secret"
+        $placeholder_example = /\b(user(name)?|login|admin|example|sample|dummy|test|foo|bar|id|client[_\-]?id):(pass(word|wd)?|secret|token|key|cred(ential)?s?)[0-9]{0,4}\b/ nocase
 
     condition:
         for any i in (1..#password_in_uri) : (
