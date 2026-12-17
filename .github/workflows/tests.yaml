@@ -30,3 +30,9 @@ jobs:
         # never fires, so this is the only thing standing between a typo and
         # a rule that looks active but detects nothing.
         run: python -m unittest discover -s tests -v
+
+      - name: Run save-to Tests
+        # save.sh against a mock of GitHub's OIDC endpoint, Opteryx's token
+        # exchange and the Upload API: every failure must leave the verdict
+        # alone and say why the scan was not saved.
+        run: bash tests/save.sh

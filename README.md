@@ -93,6 +93,80 @@ identifier, with the columns declared in [`record-schema.json`](record-schema.js
 A scan with no findings still writes one row. The line's context is left out of
 the rows: a table is kept longer and read more widely than a build log.
 
+## Saving Scans to Opteryx
+
+Optional, and off unless you set `save-to`. With it, every scan becomes rows in an
+[Opteryx](https://opteryx.app) dataset, the same rows `--records` writes: one per finding per
+identifier. Failing scans are saved too, and a scan with no findings writes one row with empty
+finding columns, so every scan leaves a record.
+
+~~~yaml
+jobs:
+  fides:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write    # Fides signs in to Opteryx with the job's OIDC token
+    steps:
+      - uses: mabel-dev/optyk-fides@main
+        with:
+          save-to: acme.security.fides_scans
+~~~
+
+**No secret.** Fides exchanges the job's GitHub OIDC token for an Opteryx access token
+([credential-less authentication](https://docs.opteryx.app/docs/guides/oidc-authentication)).
+Set up once:
+
+1. Pick or create the Opteryx client that writes the rows, such as a service account.
+2. Grant it permission to create or write the dataset. The collection (`acme.security` above)
+   must already exist: an upload creates datasets, not collections.
+3. Register your repository against that client as a federated credential, with provider
+   `github`, the repository's numeric id (`gh api repos/OWNER/NAME --jq .id`) and, since it
+   grants write, `job_workflow_ref` pinned to the workflow file and branch.
+4. Give the job `permissions: id-token: write`.
+
+If your organization is bound as a whole, also set `save-as` to that client, so only its
+bindings are considered.
+
+**The verdict doesn't depend on it.** The save runs after the scan, in its own step, and never
+changes the result. If the save fails (no OIDC permission, no binding, no grant, the service
+down), the step still passes or fails exactly as it would have, a warning annotation and the
+job summary say why the rows weren't saved, and the `saved` output is `false`. To require the
+record, fail on it:
+
+~~~yaml
+      - uses: mabel-dev/optyk-fides@main
+        id: fides
+        with:
+          save-to: acme.security.fides_scans
+      - if: ${{ !cancelled() && steps.fides.outputs.saved != 'true' }}
+        run: |
+          echo "::error::Fides' scan was not saved"
+          exit 1
+~~~
+
+The dataset is created on the first save and appended to after that. Its columns are declared
+in [`record-schema.json`](record-schema.json):
+
+| Column | Type | |
+| --- | --- | --- |
+| `scanned_at` | TIMESTAMP | when the scan ran (UTC) |
+| `verdict` | VARCHAR | `fail` or `pass`, for the whole scan |
+| `ruleset` | VARCHAR | a hash of the rules the scan ran |
+| `repository`, `commit_sha`, `ref`, `workflow` | VARCHAR | the run's GitHub context |
+| `run_id`, `run_attempt` | INT64 | the run's GitHub context |
+| `finding_id` | VARCHAR | stays the same while the same leak stays in the same file |
+| `file` | VARCHAR | the file, relative to the repository |
+| `line_number`, `column_number` | INT64 | where the match starts |
+| `rule`, `provider`, `kind`, `description` | VARCHAR | what was found: see [Rules](#rules) |
+| `importance`, `severity` | VARCHAR | the rule's importance, and `error`, `warning` or `ignored` |
+| `pattern` | VARCHAR | the pattern within the rule that matched |
+| `match_redacted`, `match_length` | VARCHAR, INT64 | the redacted match and its length |
+| `ignored_by` | VARCHAR | the allowlist entry that excused it, if any |
+| `identifier_type`, `identifier_value`, `identifier_source` | VARCHAR | one identifier: see [Whose Credential Is It?](#whose-credential-is-it) |
+
+The secret is in none of them, and neither is the line it sits on.
+
 ## Known Public Credentials
 
 Some credentials are structurally real but belong to nobody - AWS's documented

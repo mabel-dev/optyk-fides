@@ -19,6 +19,31 @@ inputs:
       `if: always()`. Empty (the default) writes no report.
     required: false
     default: ''
+  save-to:
+    description: >-
+      Opt in to saving each scan to an Opteryx dataset, as WORKSPACE.COLLECTION.DATASET: one row
+      per finding per identifier, with the columns in record-schema.json. Off when empty (the
+      default). Authenticates with the job's GitHub OIDC token, so the job needs
+      `permissions: id-token: write` and the repository must be registered as a federated
+      credential on an Opteryx client. A failed save never changes the verdict; it is a warning,
+      and the saved output is false.
+    required: false
+    default: ''
+  save-as:
+    description: >-
+      With save-to: the Opteryx client the scan is saved as. Optional, but set it when your
+      organization is bound as a whole: only that client's bindings are then considered, so a
+      binding someone else registered for your repository or organization can never take the
+      token, and the exchange is not refused when bindings on more than one client match.
+    required: false
+    default: ''
+
+outputs:
+  saved:
+    description: >-
+      With save-to: true if the scan's rows were committed to the dataset, false if not (the job
+      summary says why). Empty when save-to is not set.
+    value: ${{ steps.save.outputs.saved }}
 
 runs:
   using: "composite"
@@ -41,6 +66,7 @@ runs:
       shell: bash
 
     - name: Run Fides
+      id: scan
       run: |
         # Inputs arrive as env vars, not template interpolation, so a path
         # with a space or a quote in it cannot break out of the command.
@@ -58,6 +84,15 @@ runs:
           mkdir -p "$(dirname "$REPORT")"
           FIDES_ARGS+=(--json "$REPORT")
         fi
+        if [ -n "$INPUT_SAVE_TO" ]; then
+          # Named before the scan runs, so the save step can tell a scan that
+          # never finished (no file) from one that found nothing (one row).
+          RECORD="$RUNNER_TEMP/fides/record.ndjson"
+          mkdir -p "$(dirname "$RECORD")"
+          rm -f "$RECORD"
+          echo "record=$RECORD" >> "$GITHUB_OUTPUT"
+          FIDES_ARGS+=(--records "$RECORD")
+        fi
         cd subject
         # The rules shipped with this version of the action, not main's.
         python "$GITHUB_ACTION_PATH/run.py" \
@@ -68,3 +103,18 @@ runs:
         FIDES_FAIL_ON_SECRETS: ${{ inputs.fail-on-secrets }}
         INPUT_VERBOSE: ${{ inputs.verbose }}
         INPUT_JSON_REPORT: ${{ inputs.json-report }}
+        INPUT_SAVE_TO: ${{ inputs.save-to }}
+
+    # Runs whether the scan passed or found secrets, so a failing scan is
+    # recorded too. Always exits 0: the verdict is the scan step's alone.
+    - name: Save to Opteryx
+      id: save
+      if: ${{ !cancelled() && inputs.save-to != '' }}
+      continue-on-error: true
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/save.sh"
+      env:
+        FIDES_SAVE_TO: ${{ inputs.save-to }}
+        FIDES_SAVE_AS: ${{ inputs.save-as }}
+        FIDES_RECORD: ${{ steps.scan.outputs.record }}
+        FIDES_SCAN_OUTCOME: ${{ steps.scan.outcome }}
