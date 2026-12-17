@@ -17,7 +17,7 @@ import yara
 import argparse
 
 from run import _is_binary_file, _should_skip_file, download_file, iter_files, load_rules
-from run import apply_allowlist, redact, scan_line
+from run import apply_allowlist, emit_github_annotation, redact, scan_line
 
 RULES_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "rules", "Leaked Secrets (SECRETS).yar"
@@ -318,6 +318,40 @@ class TestLoadRules(unittest.TestCase):
         with patch("run.download_file") as download:
             self.assertIsNotNone(load_rules(self._args()))
         download.assert_not_called()
+
+
+class TestAnnotations(unittest.TestCase):
+    """Workflow commands must survive commas, colons, percents and newlines."""
+
+    def _emit(self, **overrides):
+        finding = {
+            "file": "src/a,b:c%.py",
+            "line": 3,
+            "column": 7,
+            "description": "Cloud Provider Credential",
+            "rule": "SECRETS04",
+            "pattern": "$aws_access_key",
+            "match": "AKIA************MNOP",
+            "match_length": 20,
+            "severity": "error",
+        }
+        finding.update(overrides)
+        with patch("builtins.print") as printed:
+            emit_github_annotation(finding)
+        return printed.call_args[0][0]
+
+    def test_properties_are_escaped(self):
+        command = self._emit()
+        self.assertTrue(command.startswith("::error file=src/a%2Cb%3Ac%25.py,line=3,col=7,"))
+        self.assertIn("title=Fides%3A Cloud Provider Credential::", command)
+        # exactly one separator between properties and message
+        self.assertEqual(2, command.count("::"))
+
+    def test_message_is_escaped(self):
+        command = self._emit(description="multi\nline 100%")
+        message = command.split("::", 2)[2]
+        self.assertNotIn("\n", command)
+        self.assertIn("multi%0Aline 100%25", message)
 
 
 if __name__ == "__main__":

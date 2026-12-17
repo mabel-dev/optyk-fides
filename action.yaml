@@ -8,9 +8,6 @@ inputs:
     description: 'Fail the action if secrets are found'
     required: false
     default: 'true'
-  config-file:
-    description: 'Path to configuration file'
-    required: false
   verbose:
     description: 'Enable verbose output'
     required: false
@@ -26,10 +23,10 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Set up Python 3.10
+    - name: Set up Python 3.13
       uses: actions/setup-python@v7
       with:
-        python-version: '3.10'
+        python-version: '3.13'
       
     - name: Checkout Code
       uses: actions/checkout@v7
@@ -69,6 +66,5 @@ runs:
       shell: bash
       env:
         FIDES_FAIL_ON_SECRETS: ${{ inputs.fail-on-secrets }}
-        FIDES_CONFIG_FILE: ${{ inputs.config-file }}
         INPUT_VERBOSE: ${{ inputs.verbose }}
         INPUT_JSON_REPORT: ${{ inputs.json-report }}

@@ -1,1 +1,1 @@
-yara-python
+yara-python==4.5.4

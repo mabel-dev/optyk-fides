@@ -394,6 +394,20 @@ def format_finding(finding: Dict[str, Any], verbose: bool, use_color: bool) -> s
     return "\n".join(lines)
 
 
+def _escape_data(value: str) -> str:
+    """Escape the message part of a workflow command."""
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_property(value: str) -> str:
+    """
+    Escape a property value of a workflow command. Properties are separated
+    by commas and ended by `::`, so a comma or colon in a file name or title
+    would otherwise cut the value short or break the command.
+    """
+    return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
+
+
 def emit_github_annotation(finding: Dict[str, Any]) -> None:
     """
     Emit a workflow command so the finding is attached to the offending line
@@ -404,14 +418,15 @@ def emit_github_annotation(finding: Dict[str, Any]) -> None:
         if finding["match"]
         else ""
     )
-    # Workflow commands are newline and comma delimited; neither can survive
-    # inside a property value.
-    safe = message.replace("\r", " ").replace("\n", " ")
-    print(
-        f"::{finding['severity']} file={finding['file']},"
-        f"line={finding['line']},col={finding['column']},"
-        f"title=Fides: {finding['description']}::{safe}"
+    properties = ",".join(
+        [
+            f"file={_escape_property(finding['file'])}",
+            f"line={finding['line']}",
+            f"col={finding['column']}",
+            f"title={_escape_property('Fides: ' + finding['description'])}",
+        ]
     )
+    print(f"::{finding['severity']} {properties}::{_escape_data(message)}")
 
 
 def write_summary(
