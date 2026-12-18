@@ -41,7 +41,7 @@ run() {
 calls() { jq -r .call "$tmp/log" | paste -sd, -; }
 expect_saved() { grep -qx "saved=$1" "$tmp/outputs" || { echo "$2: outputs: $(cat "$tmp/outputs")"; cat "$tmp/stdout"; exit 1; }; }
 expect_said() {
-  grep -q "::warning title=Fides: scan not saved::Not saved to acme.security.fides: .*$1" "$tmp/stdout" \
+  grep -q "::warning title=Optyk Fides: scan not saved::Not saved to acme.security.fides: .*$1" "$tmp/stdout" \
     || { echo "$2: no warning matching '$1'"; cat "$tmp/stdout"; exit 1; }
   grep -q "Not saved to \`acme.security.fides\`:.*$1" "$tmp/summary" || { echo "$2: summary"; cat "$tmp/summary"; exit 1; }
 }

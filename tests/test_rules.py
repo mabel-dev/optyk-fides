@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Rule-level tests for the Fides YARA ruleset.
+Rule-level tests for the Optyk Fides YARA ruleset.
 
 Why this file exists
 --------------------

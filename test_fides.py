@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Basic tests for Fides functionality
+Basic tests for Optyk Fides functionality
 """
 
 import os
@@ -340,7 +340,7 @@ class TestAnnotations(unittest.TestCase):
     def test_properties_are_escaped(self):
         command = self._emit()
         self.assertTrue(command.startswith("::error file=src/a%2Cb%3Ac%25.py,line=3,col=7,"))
-        self.assertIn("title=Fides%3A Cloud Provider Credential::", command)
+        self.assertIn("title=Optyk Fides%3A Cloud Provider Credential::", command)
         # exactly one separator between properties and message
         self.assertEqual(2, command.count("::"))
 

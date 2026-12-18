@@ -161,7 +161,7 @@ def download_file(url: str, timeout: int = 30) -> Optional[str]:
         Content of the file as a string if successful, otherwise None.
     """
     try:
-        request = Request(url, headers={"User-Agent": "Fides-Scanner/1.0"})
+        request = Request(url, headers={"User-Agent": "Optyk-Fides/1.0"})
         with urlopen(request, timeout=timeout) as response:
             if response.status == 200:
                 return response.read().decode("utf-8")
@@ -511,7 +511,7 @@ def emit_github_annotation(finding: Dict[str, Any]) -> None:
             f"file={_escape_property(finding['file'])}",
             f"line={finding['line']}",
             f"col={finding['column']}",
-            f"title={_escape_property('Fides: ' + finding['description'])}",
+            f"title={_escape_property('Optyk Fides: ' + finding['description'])}",
         ]
     )
     print(f"::{finding['severity']} {properties}::{_escape_data(message)}")
@@ -554,7 +554,7 @@ def write_summary(
 def parse_arguments() -> argparse.Namespace:
     """Parse command line arguments"""
     parser = argparse.ArgumentParser(
-        description="Fides - Secret scanning tool for code repositories",
+        description="Optyk Fides - secret scanning for code repositories",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -569,7 +569,7 @@ Examples:
 
     parser.add_argument(
         "--rules-file",
-        help="Local YARA rules file (default: the rules shipped with this copy of Fides)",
+        help="Local YARA rules file (default: the rules shipped with this copy of Optyk Fides)",
     )
 
     parser.add_argument(

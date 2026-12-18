@@ -1,8 +1,8 @@
-# Fides
+# Optyk Fides
 
-_Fides - helping you keep secrets secret_
+_Find secrets committed to code, and whose they are_
 
-Fides is a secret-scanning tool designed to sift through code repositories to identify secrets that have been accidentally committed.
+Optyk Fides is a secret-scanning tool designed to sift through code repositories to identify secrets that have been accidentally committed.
 
 Leveraging the powerful [YARA](https://yara.readthedocs.io/en/v4.1.1/index.html) language, a tool of choice among security professionals and malware analysts for building detection and classification tools.
 
@@ -205,14 +205,14 @@ To allowlist a value in your own copy, add a string named `$known_public_*` to
 
 ## Installation
 
-Fides is intended to be run as a [GitHub Action](https://github.com/marketplace/actions/fides-secret-scanner). Please refer to the GitHub Action configuration examples below to integrate Fides into your workflow.
+Optyk Fides runs as a GitHub Action. See the example below to add it to a workflow.
 
 ## Example GitHub Action Configuration
 
 ~~~yaml
 # fides.yaml
 
-name: Fides - helping you keep secrets secret
+name: Optyk Fides
 
 on: [push, pull_request]
 
@@ -220,8 +220,8 @@ jobs:
   fides:
     runs-on: ubuntu-latest
     steps:
-      - name: Execute Fides Action
-        uses: joocer/fides@main
+      - name: Run Optyk Fides
+        uses: mabel-dev/optyk-fides@main
 ~~~
 
 ## Example Output

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fides save-to: write the scan's rows (run.py --records, one row per finding per identifier,
+# Optyk Fides save-to: write the scan's rows (run.py --records, one row per finding per identifier,
 # columns in record-schema.json) to an Opteryx dataset.
 #
 # Copied from Firebreak's lib/save.sh (mabel-dev/firebreak). A fix to the token exchange or the
@@ -37,7 +37,7 @@ not_saved() {
   if [ -n "$contract_id" ]; then
     curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $access" "$upload/v2/contracts/$contract_id" || true
   fi
-  echo "::warning title=Fides: scan not saved::Not saved to $dest: $*. The scan's verdict stands: it $verdict."
+  echo "::warning title=Optyk Fides: scan not saved::Not saved to $dest: $*. The scan's verdict stands: it $verdict."
   { echo; echo "**Not saved to \`$dest\`:** $*. The scan's verdict stands: it $verdict."; } >> "$summary"
   echo "saved=false" >> "$outputs"
   exit 0
@@ -100,7 +100,7 @@ curl -sS --fail-with-body -o "$work/written.json" -X POST "$upload/v2/contracts/
 
 key="fides-$(printf '%s\n' "${GITHUB_REPOSITORY:-}" "${GITHUB_RUN_ID:-}" "${GITHUB_RUN_ATTEMPT:-}" \
   "${GITHUB_JOB:-}" "${GITHUB_ACTION:-}" "$dest" "$contract_id" | shasum -a 256 | cut -c1-32)"
-message="Fides: ${GITHUB_REPOSITORY:-scan} at ${GITHUB_SHA:-unknown commit}${GITHUB_RUN_ID:+, ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/$GITHUB_RUN_ID}"
+message="Optyk Fides: ${GITHUB_REPOSITORY:-scan} at ${GITHUB_SHA:-unknown commit}${GITHUB_RUN_ID:+, ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/$GITHUB_RUN_ID}"
 curl -sS --fail-with-body --retry 2 -o "$work/committed.json" -X POST "$upload/v2/contracts/$contract_id/commit" \
   -H "Authorization: Bearer $access" -H "Idempotency-Key: $key" -H "Content-Type: application/json" \
   -d "$(jq -nc --arg m "$message" '{message: $m}')" \
@@ -110,5 +110,5 @@ snapshot="$(jq -r '.snapshot // empty | if type == "object" then (.id // .snapsh
 contract_id=""
 [ "$written" = "$rows" ] || not_saved "the commit reports ${written:-no} rows written, not $rows"
 
-echo "Fides: saved $rows row(s) to $dest${snapshot:+ (snapshot $snapshot)}" | tee -a "$summary"
+echo "Optyk Fides: saved $rows row(s) to $dest${snapshot:+ (snapshot $snapshot)}" | tee -a "$summary"
 echo "saved=true" >> "$outputs"

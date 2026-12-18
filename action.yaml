@@ -1,5 +1,5 @@
-name: 'Fides Secret Scanner'
-description: 'Fides - helping you keep secrets secret'
+name: 'Optyk Fides Secret Scanner'
+description: 'Optyk Fides - finds secrets committed to code, and whose they are'
 branding:
   icon: 'shield'
   color: 'red'
@@ -61,11 +61,11 @@ runs:
     # The action's own files are already on the runner at
     # GITHUB_ACTION_PATH, at the version the caller pinned. Checking out
     # joocer/fides here would run main whatever version was asked for.
-    - name: Install Fides Requirements
+    - name: Install Optyk Fides requirements
       run: pip install -r "$GITHUB_ACTION_PATH/requirements.txt"
       shell: bash
 
-    - name: Run Fides
+    - name: Run Optyk Fides
       id: scan
       run: |
         # Inputs arrive as env vars, not template interpolation, so a path
