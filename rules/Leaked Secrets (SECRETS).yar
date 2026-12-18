@@ -105,34 +105,6 @@ rule KNOWN_PUBLIC
 }
 
 /*
-    Entropy is measured in bits per character, and a string of n characters
-    can score at most log2(n). 4.5 bits needs at least 23 distinct
-    characters, so this passes random base64-style tokens and turns away hex
-    digests (at most 4 bits), UUIDs and ordinary identifiers.
-
-    The leading \b stops YARA reporting a match at every offset inside one
-    token, and the loop tests each token on its own rather than only the
-    first in the file.
-*/
-rule HIGH_ENTROPY_STRING
-{
-    meta:
-        description = "Token Appears to be a Random String"
-        provider = "generic"
-        kind = "secret"
-        importance = "medium"
-        author = "Joocer"
-        version = "0.03"
-        timestamp = "2026-12-17"
-
-    strings:
-        $token = /\b[A-Za-z0-9+\/=_\-]{20,64}/
-
-    condition:
-        for any i in (1..#token) : (math.entropy(@token[i], !token[i]) >= 4.5)
-}
-
-/*
     ===================================================================
     Generic formats
     ===================================================================

@@ -38,8 +38,10 @@ type.
 
 There is one rule per provider and kind of credential, such as `AWS_KEY_ID`,
 `AWS_SECRET`, `GCP_SECRET` and `GITHUB_SECRET`, plus generic rules for formats
-no single vendor owns: `PRIVATE_KEY`, `JWT`, `CONNECTION_STRING` and the
-advisory `HIGH_ENTROPY_STRING`. Each rule's meta gives its `provider` and its
+no single vendor owns: `PRIVATE_KEY`, `JWT` and `CONNECTION_STRING`. There is
+no generic "random-looking string" rule: it flagged lock-file hashes, encoded
+test data and long identifiers far more often than secrets, and it can never
+say whose credential it found. Each rule's meta gives its `provider` and its
 `kind`:
 
 - `secret`: grants access on its own. Rotate it.

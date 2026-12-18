@@ -29,9 +29,8 @@ RULES_FILE = os.path.join(
     "Leaked Secrets (SECRETS).yar",
 )
 
-# The entropy rule is advisory (reported as WARN, not FAIL) and fires on
-# plenty of innocuous strings, so it is excluded from negative assertions.
-ADVISORY_RULES = {"HIGH_ENTROPY_STRING"}
+# Rules that fire on innocuous strings, excluded from negative assertions.
+ADVISORY_RULES: set = set()
 
 
 def _fill(alphabet: str, length: int) -> str:
@@ -46,8 +45,6 @@ B64 = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/"
 
 # pattern identifier -> a line that must trigger it
 POSITIVE_SAMPLES = {
-    # --- HIGH_ENTROPY_STRING (advisory) --------------------------------
-    "token": 'SESSION_SECRET = "' + _fill(ALNUM, 40) + '"',
     # --- KNOWN_PUBLIC : allowlist ---------------------------------------
     # These are real, published, and owned by nobody. They are here so a
     # typo in an allowlist entry fails the build instead of quietly
@@ -295,50 +292,26 @@ class TestPositiveMatches(unittest.TestCase):
         self.assertEqual([], failures, "Dead or mis-escaped patterns:\n" + "\n".join(failures))
 
 
-class TestEntropyRule(unittest.TestCase):
+class TestNoEntropyRule(unittest.TestCase):
     """
-    HIGH_ENTROPY_STRING once asked for more than 6 bits per character from at most 64
-    characters, which no string can have, so it never fired. Prove it fires
-    on random tokens and stays quiet on the long strings code is full of.
+    A generic entropy rule flagged lock-file integrity hashes, encoded test
+    data and long identifiers thousands of times across the fleet, and never
+    a secret. Keep random-looking strings that no rule recognises quiet.
     """
 
     @classmethod
     def setUpClass(cls):
         cls.rules = compile_rules()
 
-    def _fires(self, line: str) -> bool:
-        return any(m.rule == "HIGH_ENTROPY_STRING" for m in self.rules.match(data=line))
-
-    def test_fires_on_random_tokens(self):
+    def test_quiet_on_random_looking_strings(self):
         for line in [
-            'SESSION_SECRET = "' + _fill(ALNUM, 40) + '"',
+            '"integrity": "sha512-MULkVLfKGYDFYejP07QOurDLLQpcjk7Fw+7jXS2R2czRQzR56yHRveU5NDJEOviH+hETZKSkIk5c+T23GjFUMg==",',
+            '"' + _fill(B64, 120) + '",',
             "key: " + _fill(B64, 32),
-            # the token is second on the line, so it is not the first match
-            "some_long_identifier_name = " + _fill(ALNUM, 30),
+            "WORKLOAD_IDENTITY_PROVIDER: projects/762690895289/locations/global/workloadIdentityPools/github/providers/github",
         ]:
-            with self.subTest(line=line):
-                self.assertTrue(self._fires(line))
-
-    def test_quiet_on_digests_ids_and_names(self):
-        for line in [
-            'image_digest = "' + _fill(HEX, 64) + '"',
-            "uuid = 550e8400-e29b-41d4-a716-446655440000",
-            "def some_long_function_name_here(argument_number_one):",
-            'x = "' + "a" * 40 + '"',
-        ]:
-            with self.subTest(line=line):
-                self.assertFalse(self._fires(line))
-
-    def test_one_match_per_token(self):
-        line = "key: " + _fill(ALNUM, 40)
-        offsets = [
-            i.offset
-            for m in self.rules.match(data=line)
-            if m.rule == "HIGH_ENTROPY_STRING"
-            for s in m.strings
-            for i in s.instances
-        ]
-        self.assertEqual([5], offsets)
+            with self.subTest(line=line[:40]):
+                self.assertEqual([], [m.rule for m in self.rules.match(data=line)])
 
 
 class TestRuleMetadata(unittest.TestCase):

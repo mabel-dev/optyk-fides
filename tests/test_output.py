@@ -98,16 +98,6 @@ class TestWholeFile(ScanCase):
     def test_placeholder_only_is_quiet(self):
         self.assertEqual([], self.errors("url = 'postgres://user:password@localhost/db'\n"))
 
-    def test_entropy_reports_only_the_random_line(self):
-        text = "\n".join(
-            [
-                "def some_long_function_name_here(argument_number_one):",
-                "    another_long_identifier_name = 1",
-                f'    secret = "{_fill(ALNUM, 40)}"',
-            ]
-        )
-        self.assertEqual({3}, {f["line"] for f in self.scan(text)})
-
     def test_line_and_column_count_characters(self):
         text = f"# é\r\nclé = '{FAKE_AWS_KEY}'\r\n"
         (finding,) = self.errors(text)
@@ -324,6 +314,12 @@ class TestRecords(TestReport):
     def test_clean_scan_leaves_one_row(self):
         (row,) = report.to_records(self.build("nothing to see\n"))
         self.assertEqual("pass", row["verdict"])
+        self.assertIsNone(row["finding_id"])
+
+    def test_ignored_findings_leave_no_row(self):
+        built = self.build('ACCESS_KEY = "AKIAIOSFODNN7EXAMPLE"\n')
+        self.assertTrue(built["findings"], "the JSON report still lists it")
+        (row,) = report.to_records(built)
         self.assertIsNone(row["finding_id"])
 
     def test_rows_carry_no_context_or_secret(self):

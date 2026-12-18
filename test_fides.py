@@ -135,17 +135,14 @@ class TestAllowlistReporting(unittest.TestCase):
 
     def test_allowlist_hit_alone_reports_nothing(self):
         # An allowlist entry with no detection beside it has nothing to
-        # excuse, so there is nothing worth saying. Every published example
-        # value is random enough to trip the entropy rule, so no real line
-        # is matched by KNOWN_PUBLIC alone: test the rule directly.
+        # excuse, so there is nothing worth saying: test the rule directly.
         allowlist_only = [{"rule": "KNOWN_PUBLIC", "pattern": "$x", "severity": "ignored"}]
         self.assertEqual([], apply_allowlist(allowlist_only))
 
-    def test_example_secret_is_only_ever_ignored(self):
-        # The entropy rule fires on AWS's example secret; the allowlist must
-        # excuse it rather than let it through as a warning
+    def test_example_secret_is_never_a_finding_that_counts(self):
+        # AWS's published example secret may be reported as ignored, never
+        # as a warning or an error
         findings = self.scan('SECRET_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"')
-        self.assertTrue(findings)
         self.assertTrue(all(f["severity"] == "ignored" for f in findings))
 
 

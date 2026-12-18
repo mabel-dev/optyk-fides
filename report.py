@@ -172,7 +172,9 @@ def to_records(report: Dict[str, Any]) -> List[Dict[str, Any]]:
 
     A finding with no identifiers is one row with the identifier columns
     empty, and a scan with no findings is one row with every finding column
-    empty, so every scan leaves a record. The line's context is left out:
+    empty, so every scan leaves a record. Ignored findings (published example
+    credentials the allowlist excuses) are left out: they are known not to be
+    secrets, and the JSON report still lists them. The line's context is left out:
     it is masked, but a table is kept longer and read more widely than a
     build log, and a secret no rule recognised could still be on the line.
     """
@@ -190,7 +192,8 @@ def to_records(report: Dict[str, Any]) -> List[Dict[str, Any]]:
     }
 
     rows = []
-    for finding in report["findings"] or [None]:
+    counted = [f for f in report["findings"] if f["severity"] != "ignored"]
+    for finding in counted or [None]:
         base = dict(scan)
         if finding is not None:
             base.update(
