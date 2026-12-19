@@ -1,4 +1,4 @@
-"""Copied from Firebreak (mabel-dev/firebreak, test/mock_opteryx.py).
+"""Copied from Optyk CVE Gate (mabel-dev/optyk-cve-gate, test/mock_opteryx.py).
 
 A stand-in for GitHub's OIDC endpoint, Opteryx's token exchange and the Upload API, for
 tests/save.sh. It speaks only as much of each as save.sh uses, checks what save.sh sends,

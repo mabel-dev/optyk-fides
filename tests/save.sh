@@ -3,7 +3,7 @@
 # exchange and the Upload API (tests/mock_opteryx.py). Every path must exit 0, and every failure
 # must say so in an annotation, in the summary and as saved=false.
 #
-# Adapted from Firebreak's test/save.sh (mabel-dev/firebreak). Set PYTHON to an interpreter with
+# Adapted from Optyk CVE Gate's test/save.sh (mabel-dev/optyk-cve-gate). Set PYTHON to an interpreter with
 # yara-python installed if `python3` has none.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

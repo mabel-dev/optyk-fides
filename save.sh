@@ -2,7 +2,7 @@
 # Optyk Fides save-to: write the scan's rows (run.py --records, one row per finding per identifier,
 # columns in record-schema.json) to an Opteryx dataset.
 #
-# Copied from Firebreak's lib/save.sh (mabel-dev/firebreak). A fix to the token exchange or the
+# Copied from Optyk CVE Gate's lib/save.sh (mabel-dev/optyk-cve-gate). A fix to the token exchange or the
 # Upload API calls in one almost certainly belongs in the other too.
 #
 # Environment:
