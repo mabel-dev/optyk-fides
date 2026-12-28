@@ -181,6 +181,12 @@ class TestIdentifiers(ScanCase):
             self.ids(finding, "context"),
         )
 
+    def test_a_long_minified_line_does_not_stall(self):
+        # A backtracking engine rescans the run from every character in it
+        text = "x" * 500_000 + f" é API_KEY='{FAKE_AWS_KEY}'"
+        (finding,) = self.errors(text)
+        self.assertIn(("variable", "API_KEY"), self.ids(finding, "context"))
+
     def test_context_is_only_the_neighbourhood(self):
         far = "\n" * 20
         text = f'BUCKET = "gs://acme-exports"{far}API_KEY = "AIza{_fill(ALNUM, 35)}"\n'
