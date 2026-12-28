@@ -60,7 +60,7 @@ runs:
 
     # The action's own files are already on the runner at
     # GITHUB_ACTION_PATH, at the version the caller pinned. Checking out
-    # joocer/fides here would run main whatever version was asked for.
+    # mabel-dev/optyk-fides here would run main whatever version was asked for.
     - name: Install Optyk Fides requirements
       run: pip install -r "$GITHUB_ACTION_PATH/requirements.txt"
       shell: bash

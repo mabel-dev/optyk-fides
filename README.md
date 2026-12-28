@@ -134,7 +134,7 @@ jobs:
       contents: read
       id-token: write    # Fides signs in to Opteryx with the job's OIDC token
     steps:
-      - uses: mabel-dev/optyk-fides@main
+      - uses: mabel-dev/optyk-fides@v1
         with:
           save-to: acme.security.fides_scans
 ~~~
@@ -161,7 +161,7 @@ job summary say why the rows weren't saved, and the `saved` output is `false`. T
 record, fail on it:
 
 ~~~yaml
-      - uses: mabel-dev/optyk-fides@main
+      - uses: mabel-dev/optyk-fides@v1
         id: fides
         with:
           save-to: acme.security.fides_scans
@@ -246,8 +246,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Run Optyk Fides
-        uses: mabel-dev/optyk-fides@main
+        uses: mabel-dev/optyk-fides@v1
 ~~~
+
+`v1` moves to each compatible release. To stay on one release, name it in full,
+such as `mabel-dev/optyk-fides@v1.0.0`.
 
 ## Example Output
 
@@ -255,4 +258,4 @@ jobs:
 
 ## License 
 
-[Apache 2.0](https://github.com/joocer/fides/blob/main/LICENSE)
+[Apache 2.0](LICENSE)
